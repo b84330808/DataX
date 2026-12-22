@@ -11,7 +11,8 @@ public enum Hbase094xReaderErrorCode implements ErrorCode {
     INIT_TABLE_ERROR("Hbase094xReader-04", "初始化 Hbase 抽取表时出错."),
     GET_HBASE_TABLE_ERROR("HbaseReader-05", "初始化 Hbase 抽取表时出错."),
     CLOSE_HBASE_TABLE_ERROR("HbaseReader-06", "关闭Hbase 抽取表时出错."),
-    CLOSE_HBASE_ADMIN_ERROR("HbaseReader-07", "关闭 Hbase admin时出错.")
+    CLOSE_HBASE_ADMIN_ERROR("HbaseReader-07", "关闭 Hbase admin时出错."),
+    READ_ERROR("HbaseReader-08", "读取 Hbase 数据时出错.")
     ;
 
     private final String code;

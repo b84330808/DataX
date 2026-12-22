@@ -68,17 +68,29 @@ public abstract class HbaseAbstractTask {
         Hbase094xHelper.closeTable(this.htable);
     }
 
-    protected Result getNextHbaseRow() throws IOException {
+    /**
+     * 读取下一行。scanner 失效时重建一次，仍然失败则抛出 READ_ERROR，由 startRead 结束任务。
+     */
+    protected Result getNextHbaseRow() {
+        try {
+            return readNextRow();
+        } catch (Exception e) {
+            throw DataXException.asDataXException(Hbase094xReaderErrorCode.READ_ERROR, e);
+        }
+    }
+
+    private Result readNextRow() throws IOException {
         Result result;
         try {
             result = resultScanner.next();
         } catch (IOException e) {
+            LOG.warn("Failed to read the next row, reopen the scanner and retry.", e);
             if (lastResult != null) {
                 this.scan.setStartRow(lastResult.getRow());
             }
             resultScanner = this.htable.getScanner(scan);
             result = resultScanner.next();
-            if (lastResult != null && Bytes.equals(lastResult.getRow(), result.getRow())) {
+            if (lastResult != null && result != null && Bytes.equals(lastResult.getRow(), result.getRow())) {
                 result = resultScanner.next();
             }
         }

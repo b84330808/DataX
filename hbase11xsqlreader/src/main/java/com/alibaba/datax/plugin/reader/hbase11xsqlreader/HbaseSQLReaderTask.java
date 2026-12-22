@@ -3,13 +3,16 @@ package com.alibaba.datax.plugin.reader.hbase11xsqlreader;
 import com.alibaba.datax.common.element.*;
 import com.alibaba.datax.common.exception.DataXException;
 import com.alibaba.datax.common.util.Configuration;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.hadoop.mapreduce.TaskAttemptID;
 import org.apache.hadoop.mapreduce.task.TaskAttemptContextImpl;
+import org.apache.phoenix.exception.SQLExceptionCode;
 import org.apache.phoenix.jdbc.PhoenixConnection;
 import org.apache.phoenix.mapreduce.PhoenixInputFormat;
 import org.apache.phoenix.mapreduce.PhoenixInputSplit;
 import org.apache.phoenix.mapreduce.PhoenixRecordReader;
 import org.apache.phoenix.mapreduce.PhoenixRecordWritable;
+import org.apache.phoenix.schema.IllegalDataException;
 import org.apache.phoenix.schema.MetaDataClient;
 import org.apache.phoenix.schema.PColumn;
 import org.apache.phoenix.schema.PTable;
@@ -155,13 +158,33 @@ public class HbaseSQLReaderTask {
 
     public boolean readRecord(Record record) throws IOException, InterruptedException {
         boolean hasNext = false;
-        hasNext = this.phoenixRecordReader.nextKeyValue();
+        try {
+            hasNext = this.phoenixRecordReader.nextKeyValue();
+        } catch (Exception e) {
+            if (isIllegalRow(e)) {
+                throw e;
+            }
+            throw DataXException.asDataXException(HbaseSQLReaderErrorCode.PHOENIX_RECORD_READ_ERROR, e);
+        }
         if (!hasNext)
             return hasNext;
         PhoenixRecordWritable phoenixRecordWritable =  (PhoenixRecordWritable) this.phoenixRecordReader.getCurrentValue();
         Map<String, Object> phoenixRecord = phoenixRecordWritable.getResultMap();
         this.constructRecordFromPhoenix(record, phoenixRecord);
         return hasNext;
+    }
+
+    /**
+     * nextKeyValue 取到一行后还会解码，解码失败的行可以跳过。
+     * 服务端返回的 ILLEGAL_DATA 会带上 HBase 的 IOException，属于读取失败，不能跳过。
+     */
+    private static boolean isIllegalRow(Exception e) {
+        if (ExceptionUtils.indexOfType(e, IOException.class) >= 0) {
+            return false;
+        }
+        return e instanceof IllegalDataException
+                || (e.getCause() instanceof SQLException
+                && ((SQLException) e.getCause()).getErrorCode() == SQLExceptionCode.ILLEGAL_DATA.getErrorCode());
     }
 
     public void destroy() {

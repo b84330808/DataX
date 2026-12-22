@@ -76,6 +76,11 @@ public class Hbase094xReader extends Reader {
                 try {
                     fetchOK = this.hbaseTaskProxy.fetchLine(record);
                 } catch (Exception e) {
+                    if (e instanceof DataXException
+                            && ((DataXException) e).getErrorCode() == Hbase094xReaderErrorCode.READ_ERROR) {
+                        // 没有读到数据（scanner 超时、region 不可用等），不是脏数据，再循环只会无限重试
+                        throw (DataXException) e;
+                    }
                     LOG.info("Exception", e);
                     super.getTaskPluginCollector().collectDirtyRecord(record, e);
                     record = recordSender.createRecord();
